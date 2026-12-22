@@ -80,15 +80,15 @@
 **Description:** For each sample star, download Kepler long-cadence light curves with lightkurve, stitch quarters, drop NaNs, and cache time/flux so a rerun does not hit MAST again.
 
 **Acceptance criteria:**
-- [ ] Each successful star is saved at `data/lightcurves/{kepid}.npz`
-- [ ] A second run skips stars that are already cached
-- [ ] Failures are logged and skipped; the script still finishes
-- [ ] First wave is ~40 stars; continue toward 200-400 only while time remains
+- [x] Each successful star is saved at `data/lightcurves/{kepid}.npz`
+- [x] A second run skips stars that are already cached
+- [x] Failures are logged and skipped; the script still finishes
+- [x] First wave is ~40 stars; continue toward 200-400 only while time remains
 
 **Verification:**
-- [ ] Tests pass: `python src/download_lightcurves.py --limit 3` writes 3 cache files or logs why a star failed
-- [ ] Build succeeds: script exits 0 even if some stars fail
-- [ ] Manual check: one cached file loads and has finite time and flux arrays
+- [x] Tests pass: `python src/download_lightcurves.py --limit 3` writes 3 cache files or logs why a star failed
+- [x] Build succeeds: script exits 0 even if some stars fail
+- [x] Manual check: one cached file loads and has finite time and flux arrays
 
 **Dependencies:** Task 3
 
@@ -103,15 +103,15 @@
 **Description:** Turn each cached TCE into the two normalized views the CNN will see, plus the depth used by the baseline. Mask transits before flatten, convert duration from hours to days, and fold so the transit sits at phase 0.
 
 **Acceptance criteria:**
-- [ ] Each kept TCE has a global view of length 2001 and a local view of length 201
-- [ ] Both views have median ~0 and deepest point ~-1
-- [ ] Depth is computed from the flattened flux near phase 0
-- [ ] Views and metadata are saved under `data/views/`
+- [x] Each kept TCE has a global view of length 2001 and a local view of length 201
+- [x] Both views have median ~0 and deepest point ~-1
+- [x] Depth is computed from the flattened flux near phase 0
+- [x] Views and metadata are saved under `data/views/`
 
 **Verification:**
-- [ ] Tests pass: `python src/make_views.py` plus asserts on view lengths and normalization for one TCE
-- [ ] Build succeeds: script exits 0
-- [ ] Manual check: plot one PC local view and confirm a dip at the center
+- [x] Tests pass: `python src/make_views.py` plus asserts on view lengths and normalization for one TCE
+- [x] Build succeeds: script exits 0
+- [x] Manual check: plot one PC local view and confirm a dip at the center
 
 **Dependencies:** Task 4
 
@@ -123,9 +123,9 @@
 **Estimated scope:** Medium: 3-5 files
 
 ## Checkpoint: After Tasks 4-5
-- [ ] Cached light curves exist for the sample
-- [ ] Views have the expected shapes and normalization
-- [ ] Failed downloads are counted, not silently dropped from the README later
+- [x] Cached light curves exist for the sample
+- [x] Views have the expected shapes and normalization
+- [x] Failed downloads are counted, not silently dropped from the README later
 
 ## Task 6: Period, duration, depth baseline
 

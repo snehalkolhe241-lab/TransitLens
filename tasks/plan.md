@@ -50,12 +50,12 @@ If MAST is slow, freeze the sample at whatever is cached by minute 40 and train 
 - [x] Sample star list is written and ready to download
 
 ### Phase 2: Light curves and views
-- [ ] Task 4: Download and cache sample light curves
-- [ ] Task 5: Folded global and local views
+- [x] Task 4: Download and cache sample light curves
+- [x] Task 5: Folded global and local views
 
 ### Checkpoint: Views
-- [ ] One known TCE produces a 2001-bin global view and a 201-bin local view
-- [ ] Views cache exists for every successfully downloaded sample TCE
+- [x] One known TCE produces a 2001-bin global view and a 201-bin local view
+- [x] Views cache exists for every successfully downloaded sample TCE
 
 ### Phase 3: Models and ship
 - [ ] Task 6: Period, duration, depth baseline
