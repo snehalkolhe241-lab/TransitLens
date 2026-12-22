@@ -58,14 +58,14 @@ If MAST is slow, freeze the sample at whatever is cached by minute 40 and train 
 - [x] Views cache exists for every successfully downloaded sample TCE
 
 ### Phase 3: Models and ship
-- [ ] Task 6: Period, duration, depth baseline
-- [ ] Task 7: Two-view CNN
-- [ ] Task 8: Test metrics, plots, README
+- [x] Task 6: Period, duration, depth baseline
+- [x] Task 7: Two-view CNN
+- [x] Task 8: Test metrics, plots, README
 
 ### Checkpoint: Complete
-- [ ] Baseline and CNN test AUC are in `results/metrics.csv`
-- [ ] README has the results table, one planet-vs-false-positive plot, and limitations
-- [ ] Ready for review
+- [x] Baseline and CNN test AUC are in `results/metrics.csv`
+- [x] README has the results table, one planet-vs-false-positive plot, and limitations
+- [x] Ready for review
 
 ## Risks and Mitigations
 

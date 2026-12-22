@@ -1,0 +1,3 @@
+model,n_tce,n_stars,auc,precision,recall
+baseline,6,4,0.8,0.0,0.0
+cnn,6,4,1.0,0.5,1.0

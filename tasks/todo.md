@@ -132,14 +132,14 @@
 **Description:** Train the guide's baseline that sees only period, duration, and depth, then score AUC on test stars. This is the number the CNN has to beat.
 
 **Acceptance criteria:**
-- [ ] Features are only `tce_period`, `tce_duration`, and `depth`
-- [ ] Fit on train stars, score on test stars
-- [ ] Test AUC, planet precision, and planet recall are appended to `results/metrics.csv`
+- [x] Features are only `tce_period`, `tce_duration`, and `depth`
+- [x] Fit on train stars, score on test stars
+- [x] Test AUC, planet precision, and planet recall are appended to `results/metrics.csv`
 
 **Verification:**
-- [ ] Tests pass: `python src/train_baseline.py`
-- [ ] Build succeeds: script exits 0
-- [ ] Manual check: metrics row names the baseline and the test star count
+- [x] Tests pass: `python src/train_baseline.py`
+- [x] Build succeeds: script exits 0
+- [x] Manual check: metrics row names the baseline and the test star count
 
 **Dependencies:** Task 5
 
@@ -154,15 +154,15 @@
 **Description:** Train a small two-branch 1D CNN on the global and local views, using validation stars for early stopping, then score the same test stars as the baseline.
 
 **Acceptance criteria:**
-- [ ] Model takes global (2001) and local (201) views and outputs a planet probability
-- [ ] Training uses train stars only; validation stars pick the checkpoint
-- [ ] Test AUC, planet precision, and planet recall are appended to `results/metrics.csv`
-- [ ] Seeds are fixed; weights saved under `results/`
+- [x] Model takes global (2001) and local (201) views and outputs a planet probability
+- [x] Training uses train stars only; validation stars pick the checkpoint
+- [x] Test AUC, planet precision, and planet recall are appended to `results/metrics.csv`
+- [x] Seeds are fixed; weights saved under `results/`
 
 **Verification:**
-- [ ] Tests pass: `python src/train_cnn.py`
-- [ ] Build succeeds: script exits 0 on CPU
-- [ ] Manual check: CNN test AUC is recorded next to the baseline AUC
+- [x] Tests pass: `python src/train_cnn.py`
+- [x] Build succeeds: script exits 0 on CPU
+- [x] Manual check: CNN test AUC is recorded next to the baseline AUC
 
 **Dependencies:** Task 6
 
@@ -179,14 +179,14 @@
 **Description:** Produce the plots and README a recruiter can read in a minute: baseline vs CNN numbers, a planet local view next to a false positive, and a short limitations note that this run used a star sample.
 
 **Acceptance criteria:**
-- [ ] `results/` contains a precision-recall or ROC plot and a planet-vs-false-positive view plot
-- [ ] README states what the model does, the sample size, baseline vs CNN AUC, and limitations (Kepler only, sample not full DR24, labels can be wrong)
-- [ ] Resume-line numbers come from `results/metrics.csv`
+- [x] `results/` contains a precision-recall or ROC plot and a planet-vs-false-positive view plot
+- [x] README states what the model does, the sample size, baseline vs CNN AUC, and limitations (Kepler only, sample not full DR24, labels can be wrong)
+- [x] Resume-line numbers come from `results/metrics.csv`
 
 **Verification:**
-- [ ] Tests pass: `python src/evaluate.py`
-- [ ] Build succeeds: plot files exist
-- [ ] Manual check: README numbers match `results/metrics.csv`
+- [x] Tests pass: `python src/evaluate.py`
+- [x] Build succeeds: plot files exist
+- [x] Manual check: README numbers match `results/metrics.csv`
 
 **Dependencies:** Task 7
 
@@ -198,6 +198,6 @@
 **Estimated scope:** Medium: 3-5 files
 
 ## Checkpoint: Complete
-- [ ] Baseline and CNN test AUC are saved
-- [ ] README has results, one strong plot, and limitations
-- [ ] Ready for review
+- [x] Baseline and CNN test AUC are saved
+- [x] README has results, one strong plot, and limitations
+- [x] Ready for review
