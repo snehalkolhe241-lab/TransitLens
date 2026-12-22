@@ -85,7 +85,7 @@ The hardest cases for the CNN, as local views: the non-PC signals it scores high
 
 Filter by NASA label or by model call, click a signal to fly to its star, play an illustrative transit, and pin up to three signals to overlay their local views. The panel shows the NASA DR24 label and the TransitLens score separately. The score is the model's output for the planet-candidate class, **not the probability that a planet exists**. The 3D scene is an illustration: the body is enlarged, the dip is exaggerated, and orbit distance and surface are not measured.
 
-Deployed app: not deployed yet. The URL will be added here after the Vercel deployment has been tested.
+**Deployed app: https://transitlens-dashboard.vercel.app/** (static site on Vercel; it serves the committed `dashboard/catalog/` JSON and needs no server).
 
 ## Run locally
 
