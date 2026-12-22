@@ -60,15 +60,15 @@ export function renderConsole(root, state, actions, position) {
     el("p", { class: "console-sub" }, `TCE ${row.tce_plnt_num} · cross-validation fold ${row.fold}`),
     el(
       "p",
-      { class: "console-class" },
+      { class: "console-class", title: "NASA Exoplanet Archive av_training_set: a classification, not a confirmation" },
       el("span", { class: "swatch", style: `background:${label.color}` }),
-      `${label.name} (${row.label})`
+      `NASA DR24 label: ${label.name} (${row.label})`
     ),
 
     el(
       "section",
       { class: "console-sec score" },
-      el("h3", {}, "CNN output"),
+      el("h3", {}, `TransitLens model score${state.run ? ` · ${state.run.model_version}` : ""}`),
       el("p", { class: "score-value" }, fmt(row.prob, 3)),
       el(
         "div",
@@ -84,8 +84,8 @@ export function renderConsole(root, state, actions, position) {
       el(
         "p",
         { class: "console-note" },
-        row.prob >= 0.5 ? "Above the 0.5 threshold: the model reads this dip as planet-like. " : "Below the 0.5 threshold: the model does not read this dip as planet-like. ",
-        "This is a model score, not the probability that a planet exists."
+        row.prob >= 0.5 ? "Above the 0.5 threshold: the model reads this as a planet candidate signal. " : "Below the 0.5 threshold: the model does not read this as a planet candidate signal. ",
+        `A score of ${fmt(row.prob, 2)} is the model's output for the planet-candidate class, not a ${(row.prob * 100).toFixed(0)}% chance that a planet exists. Neither the label nor the score confirms a planet.`
       )
     ),
 
@@ -114,7 +114,7 @@ export function renderConsole(root, state, actions, position) {
 
     section(
       "Model",
-      el("p", { class: "console-note" }, `Two-view 1D CNN. This score is out-of-fold: it comes from models trained on the other four folds, so the model never saw this star.`)
+      el("p", { class: "console-note" }, `Two-view 1D CNN${state.run ? `, ${state.run.cnn_seeds}-seed ensemble, ${state.run.model_version}, seed ${state.run.seed}` : ""}. This score is out-of-fold: it comes from models trained on the other four folds, so the model never saw this star.`)
     ),
 
     el(

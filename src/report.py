@@ -1,5 +1,6 @@
 """Figures and README from the cross-validated results (results/oof_predictions.csv, results/metrics.csv)."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -16,6 +17,9 @@ OOF_PATH = ROOT / "results" / "oof_predictions.csv"
 METRICS_PATH = ROOT / "results" / "metrics.csv"
 VIEW_DIR = ROOT / "data" / "views"
 README_PATH = ROOT / "README.md"
+LABELED_PATH = ROOT / "data" / "tce_labeled.csv"
+RAW_PATH = ROOT / "data" / "q1_q17_dr24_tce.csv"
+RUN_INFO_PATH = ROOT / "results" / "run_info.json"
 CURVES = ROOT / "results" / "roc_pr.png"
 ABLATION = ROOT / "results" / "auc_by_model.png"
 ERRORS = ROOT / "results" / "errors.png"
@@ -109,18 +113,68 @@ def compare(oof, a, b, what):
 
 
 def readme(metrics, oof):
-    cnn = metrics[metrics["model"] == "cnn"].iloc[0]
-    base = metrics[metrics["model"] == "baseline"].iloc[0]
-    pipe = metrics[metrics["model"] == "pipeline"].iloc[0]
-    glob = metrics[metrics["model"] == "cnn_global"].iloc[0]
-    loc = metrics[metrics["model"] == "cnn_local"].iloc[0]
-    return f"""# TransitLens: Kepler exoplanet candidate finder
+    m = {k: metrics[metrics["model"] == k].iloc[0] for k in NAMES}
+    cnn, base, pipe, glob, loc = m["cnn"], m["baseline"], m["pipeline"], m["cnn_global"], m["cnn_local"]
+    full = pd.read_csv(LABELED_PATH)
+    raw = pd.read_csv(RAW_PATH, comment="#", usecols=["kepid"])
+    counts = full["av_training_set"].value_counts()
+    run = json.loads(RUN_INFO_PATH.read_text())
+    folds = ", ".join(f"{v['tces']} TCEs / {v['stars']} stars" for v in run["per_fold"].values())
+    return rf"""# TransitLens: Kepler exoplanet candidate finder
 
-Fold Kepler DR24 light curves around each threshold crossing event (TCE) and classify planet candidates (PC) against astrophysical false positives and non-transiting phenomena. A local dashboard lets you fly through the signals, watch an illustrative transit, and inspect every model score.
+TransitLens classifies NASA Kepler threshold crossing events (TCEs) as planet candidates or false positives, and lets you explore each signal's light curve, its NASA label and the model's score in an interactive dashboard. It is an educational and portfolio project. **It does not discover or confirm planets.**
+
+![Explore view](docs/explore.png)
+
+## Problem statement
+
+Kepler watched about 150,000 stars for dips in brightness. Its pipeline flagged periodic dips as TCEs, but most are not planets: some are eclipsing binaries or other astrophysical false positives, and some are instrument noise. Given a TCE's folded light curve, can a model separate planet candidates (PC) from astrophysical false positives (AFP) and non-transiting phenomena (NTP)?
+
+## Why it matters
+
+Candidate vetting used to be done by hand and by hand-built classifiers. A learned model scores thousands of signals consistently and ranks them so scientists can look at the most promising ones first. A candidate is still only a candidate: confirming a planet needs follow-up observation.
+
+## Dataset
+
+- **Source:** NASA Exoplanet Archive, Kepler Q1–Q17 DR24 TCE table (`q1_q17_dr24_tce`), with the `av_training_set` label from the Autovetter training set. Light curves: Kepler long-cadence photometry from MAST, downloaded with `lightkurve`.
+- **Labels:** PC = planet candidate, AFP = astrophysical false positive, NTP = non-transiting phenomenon. PC means candidate, not confirmed planet. UNK records are removed.
+- **Full labelled table (checked against the CSV):** {len(raw):,} TCEs on {raw["kepid"].nunique():,} stars in the DR24 table; {len(full):,} carry a PC/AFP/NTP label (PC {counts["PC"]:,}, AFP {counts["AFP"]:,}, NTP {counts["NTP"]:,}) on {full["kepid"].nunique():,} stars.
+- **What this project actually uses:** light curves were downloaded for a label-stratified sample only, so the models are trained and evaluated on **{int(cnn.n_tce)} TCEs from {int(cnn.n_stars)} stars** ({int(cnn.n_tce) / len(full):.1%} of the labelled TCEs): PC {run["labels"]["PC"]}, AFP {run["labels"]["AFP"]}, NTP {run["labels"]["NTP"]}. The PC share is {cnn.n_planet / cnn.n_tce:.1%}, against {counts["PC"] / len(full):.1%} in the full table, so PR AUC here is not comparable to PR AUC on the full set.
+
+## Technology
+
+Python (pandas, NumPy, scikit-learn, PyTorch, lightkurve, matplotlib) for data and models; plain JavaScript with three.js (loaded from a CDN) for the dashboard; static JSON for deployment.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  A[DR24 TCE table + av_training_set] --> B[make_labels.py]
+  B --> C[split_stars.py]
+  C --> D[download_lightcurves.py<br>MAST, cached per star]
+  D --> E[make_views.py<br>global + local views]
+  E --> F[cv_eval.py<br>5-fold CV, star-grouped]
+  F --> G[results/*.csv, run_info.json, weights]
+  G --> H[export_static.py]
+  H --> I[dashboard/catalog/*.json]
+  I --> J[Static dashboard]
+```
+
+`src/serve_dashboard.py` is a small local server that reads the same files directly. It is kept for local development; the deployed site uses only the static JSON.
+
+## Method
+
+**Preprocessing.** For each TCE the star's light curve is flattened with a window of 401 cadences, with the TCE's own transits masked so the flattening does not erase them. It is then folded on the TCE period. The global view is the whole orbit in 2001 bins; the local view is ±4 transit durations in 201 bins. Each bin is a median, empty bins take the view's median, and each view is shifted to median 0 and scaled so its deepest bin is −1.
+
+**Features.** The CNN sees only the two folded views. The baselines use tabular features: period, duration and folded transit depth (`baseline`), and additionally the DR24 pipeline fits (SNR, impact parameter, stellar and planet radius, temperatures; `pipeline`). The Autovetter columns (`av_pred_class`, `av_pp_*`) are never used because they come from the process that made the labels.
+
+**Baseline.** `HistGradientBoostingClassifier` with balanced class weights.
+
+**CNN.** Two 1D conv branches, one per view. Each branch has three conv blocks (kernel 5, widths 12, 24, 48, with batch norm, ReLU and max-pooling) and ends in an adaptive average pool to 8 positions. The two branches are concatenated and passed through dropout 0.4, a 32-unit layer and one output logit trained with `BCEWithLogitsLoss` (class-weighted) to predict P(PC). Training uses Adam, time-reversal and noise augmentation, and early stopping on a star-grouped inner validation set. The final score is the mean of 3 seeds.
+
+**Evaluation.** 5-fold cross-validation with `StratifiedGroupKFold`, grouped by star (`kepid`), seed {run["seed"]}. Folds hold {folds}. A star is never in two folds, and every TCE is scored by models that never saw its star. Metrics pool all out-of-fold scores; intervals are 95% bootstrap intervals that resample stars. We use cross-validation, not one held-out test split, because with {int(cnn.n_tce)} TCEs a single test split would be too small to trust (`split_stars.py` also writes a train/val/test split of the full table, but the reported numbers do not use it).
 
 ## Results
-
-{int(cnn.n_tce)} TCEs on {int(cnn.n_stars)} Kepler stars, {int(cnn.n_planet)} of them PC ({cnn.n_planet / cnn.n_tce:.0%}). Evaluation is 5-fold cross-validation with folds split by star, so a star never appears in both training and scoring. Every TCE gets one out-of-fold score; the metrics below pool all folds. Intervals are 95% bootstrap intervals that resample stars.
 
 {table(metrics)}
 
@@ -128,54 +182,65 @@ Fold Kepler DR24 light curves around each threshold crossing event (TCE) and cla
 
 ![AUC by model](results/auc_by_model.png)
 
-What the comparison shows:
-
-- The two-view CNN reaches {cnn.auc:.3f} AUC. Paired bootstrap over stars, same TCEs for every model:
+- The two-view CNN reaches {cnn.auc:.3f} ROC AUC and {cnn.ap:.3f} PR AUC. Paired bootstrap over stars, same TCEs for every model:
   - {compare(oof, "cnn", "baseline", "CNN vs period, duration, depth")}
   - {compare(oof, "cnn", "pipeline", "CNN vs all pipeline-fit features")}
   - {compare(oof, "cnn", "cnn_local", "two views vs local view only")}
   - {compare(oof, "cnn", "cnn_global", "two views vs global view only")}
-- The pipeline-fit model gets the Kepler pipeline's own transit fits (SNR, impact parameter, stellar and planet radii) as inputs, which already encode a lot of vetting information. The CNN sees only the folded light curve.
-- Ablation: the global view alone gives {glob.auc:.3f}, the local view alone {loc.auc:.3f}, and both together {cnn.auc:.3f}.
-- Precision and recall use a 0.5 threshold on a class-weighted model, so they trade off differently from AUC. Treat PR AUC as the headline for a {cnn.n_planet / cnn.n_tce:.0%} positive class.
+- The pipeline-fit model gets the Kepler pipeline's own transit fits as inputs, which already encode a lot of vetting information. The CNN sees only the folded light curve.
+- Ablation: global view alone {glob.auc:.3f}, local view alone {loc.auc:.3f}, both {cnn.auc:.3f}.
+- Precision and recall use a 0.5 threshold on a class-weighted model, so they trade off differently from AUC. Treat PR AUC as the headline for a {cnn.n_planet / cnn.n_tce:.0%} positive class. There are {int(cnn.n_tce)} TCEs, so the intervals are wide.
 
 ![Most confident mistakes](results/errors.png)
 
-The CNN's hardest cases as local views: the non-PC signals it scores highest and the PC it scores lowest. Some are plausible disagreements: the label comes from the Autovetter classifier, and some PC are eclipsing binaries.
-
-## Method
-
-1. Labels: join the DR24 TCE table to NASA Exoplanet Archive `av_training_set` on `kepid` and `tce_plnt_num`. Keep PC, AFP and NTP. Planet = PC. The Autovetter prediction columns are never used.
-2. Data: Kepler long-cadence light curves from MAST (lightkurve) for {int(cnn.n_stars)} stars drawn from a label-stratified sample (the download is bandwidth-limited and was stopped early).
-3. Views: mask the transits, flatten (window 401), fold on the TCE period. Global view 2001 bins, local view 201 bins over ±4 durations, normalised to median 0 and depth −1.
-4. Cross-validation: `StratifiedGroupKFold`, grouped by star, 5 folds, seed 42.
-5. CNN: two conv branches with batch norm, dropout, class-weighted loss, flip and noise augmentation, early stopping on a star-grouped inner validation set, 3-seed ensemble.
-
-## Limitations
-
-- Labels are Autovetter classifications, not confirmations.
-- {int(cnn.n_stars)} stars out of about 12,700 in DR24; Kepler DR24 only.
-- No hyperparameter search. The architecture and settings were fixed before looking at results.
-- Intervals reflect sampling of stars, not label noise or the choice of folds.
-
-## Reproduce
-
-```powershell
-.\\.venv\\Scripts\\python.exe src\\make_labels.py
-.\\.venv\\Scripts\\python.exe src\\split_stars.py
-.\\.venv\\Scripts\\python.exe src\\download_lightcurves.py --workers 6   # resumable, slow
-.\\.venv\\Scripts\\python.exe src\\make_views.py
-.\\.venv\\Scripts\\python.exe src\\cv_eval.py
-.\\.venv\\Scripts\\python.exe src\\report.py
-```
+The hardest cases for the CNN, as local views: the non-PC signals it scores highest and the PC it scores lowest. Some are plausible disagreements: the labels are Autovetter classifications, and some PC are eclipsing binaries.
 
 ## Dashboard
 
+![Model page](docs/model.png)
+
+Filter by NASA label or by model call, click a signal to fly to its star, play an illustrative transit, and pin up to three signals to overlay their local views. The panel shows the NASA DR24 label and the TransitLens score separately. The score is the model's output for the planet-candidate class, **not the probability that a planet exists**. The 3D scene is an illustration: the body is enlarged, the dip is exaggerated, and orbit distance and surface are not measured.
+
+Deployed app: not deployed yet. The URL will be added here after the Vercel deployment has been tested.
+
+## Run locally
+
 ```powershell
-.\\.venv\\Scripts\\python.exe src\\serve_dashboard.py
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m http.server 8090 --directory dashboard
 ```
 
-Open http://127.0.0.1:8765. Filter by label or by model call (All, Unsure, Wrong), click a signal to fly to its star and play the illustrative transit, pin up to three to overlay their local views. The Model page reproduces the table and ROC curves above from the same out-of-fold scores. The 3D transit is an illustration: the body is enlarged, the dip is exaggerated, and orbit distance and surface are not measured.
+Open http://127.0.0.1:8090. This serves the committed `dashboard/catalog/` JSON, so no data download is needed. `.\.venv\Scripts\python.exe src\serve_dashboard.py` is the alternative local server (needs the data below).
+
+## Reproduce the experiments
+
+1. Download the Kepler Q1–Q17 DR24 TCE table as CSV from the [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbls&config=q1_q17_dr24_tce) and save it as `data/q1_q17_dr24_tce.csv`. No API key is needed: labels come from the public TAP service and light curves from public MAST data.
+2. Run, in order (seed 42 throughout; the download step is slow and resumable, and every light curve is cached in `data/lightcurves/`):
+
+```powershell
+.\.venv\Scripts\python.exe src\make_labels.py
+.\.venv\Scripts\python.exe src\split_stars.py
+.\.venv\Scripts\python.exe src\download_lightcurves.py --workers 6
+.\.venv\Scripts\python.exe src\make_views.py
+.\.venv\Scripts\python.exe src\cv_eval.py            # trains and evaluates everything, about 50 min on a CPU
+.\.venv\Scripts\python.exe src\check_pipeline.py     # sanity checks: labels, no star overlap, weights load
+.\.venv\Scripts\python.exe src\export_static.py      # writes dashboard/catalog/ for deployment
+.\.venv\Scripts\python.exe src\report.py             # figures and this README
+```
+
+`cv_eval.py` writes `results/metrics.csv`, `results/oof_predictions.csv`, `results/run_info.json` and the CNN weights (`results/models/`, not committed). Re-running it with the same data and library versions reproduced every score exactly.
+
+## Limitations and future work
+
+- Labels are Autovetter classifications, not confirmations.
+- Only {int(cnn.n_stars)} stars ({int(cnn.n_tce)} TCEs) have light curves, so results have wide intervals and are not comparable to results on the full DR24 set. Downloading more light curves is the most useful next step.
+- Cross-validation only; there is no untouched final test set.
+- No hyperparameter search. The architecture and settings were fixed before looking at results.
+- Intervals reflect sampling of stars, not label noise or the choice of folds.
+- Flattening masks only the TCE being processed, not other planets in the same system.
+- There is no live inference on new stars; the dashboard shows precomputed out-of-fold scores.
+- Kepler DR24 only.
 
 ## Resume line
 

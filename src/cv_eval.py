@@ -5,11 +5,13 @@ Writes results/oof_predictions.csv and results/metrics.csv (bootstrap CIs resamp
 """
 
 import copy
+import json
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import sklearn
 import torch
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import average_precision_score, precision_score, recall_score, roc_auc_score
@@ -25,7 +27,10 @@ VIEW_DIR = ROOT / "data" / "views"
 RAW_PATH = ROOT / "data" / "q1_q17_dr24_tce.csv"
 OOF_PATH = ROOT / "results" / "oof_predictions.csv"
 METRICS_PATH = ROOT / "results" / "metrics.csv"
+RUN_INFO_PATH = ROOT / "results" / "run_info.json"
+MODEL_DIR = ROOT / "results" / "models"  # gitignored: the static site only needs predictions
 
+MODEL_VERSION = "two-view-cnn-v1"
 SEED = 42
 FOLDS = 5
 CNN_SEEDS = 3
@@ -36,7 +41,7 @@ BOOTSTRAPS = 1000
 
 BASE = ["tce_period", "tce_duration", "depth"]
 # Pipeline-fit columns from the DR24 table. No Autovetter (av_*) columns: those are the labels' source.
-PIPE = BASE + ["tce_depth", "tce_model_snr", "tce_impact", "tce_prad", "tce_eqt", "tce_insol", "tce_steff", "tce_slogg", "tce_sradius"]
+PIPE = BASE + ["tce_depth", "tce_model_snr", "tce_impact", "tce_prad", "tce_eqt", "tce_steff", "tce_slogg", "tce_sradius"]
 CNNS = {"cnn_global": ("glob",), "cnn_local": ("loc",), "cnn": ("glob", "loc")}
 NAMES = {
     "baseline": "Period, duration, depth (boosted trees)",
@@ -170,8 +175,12 @@ def main():
             clf.fit(meta.loc[train_idx, cols], y[train_idx])
             oof[name][test_idx] = clf.predict_proba(meta.loc[test_idx, cols])[:, 1]
         for name, views in CNNS.items():
-            ps = [predict(train_cnn(views, train_idx, SEED + s, G, L, y, stars), G[test_idx], L[test_idx]) for s in range(CNN_SEEDS)]
-            oof[name][test_idx] = np.mean(ps, axis=0)
+            models = [train_cnn(views, train_idx, SEED + s, G, L, y, stars) for s in range(CNN_SEEDS)]
+            if name == "cnn":
+                MODEL_DIR.mkdir(parents=True, exist_ok=True)
+                for s, m in enumerate(models):
+                    torch.save(m.state_dict(), MODEL_DIR / f"cnn_fold{k}_seed{s}.pt")
+            oof[name][test_idx] = np.mean([predict(m, G[test_idx], L[test_idx]) for m in models], axis=0)
         print(f"fold {k}/{FOLDS}: " + " ".join(f"{n}={roc_auc_score(y[test_idx], oof[n][test_idx]):.3f}" for n in NAMES), flush=True)
 
     assert all(not np.isnan(p).any() for p in oof.values()), "a TCE has no out-of-fold score"
@@ -185,6 +194,18 @@ def main():
     for name in NAMES:
         out[f"p_{name}"] = oof[name]
     out.to_csv(OOF_PATH, index=False)
+    info = {
+        "model_version": MODEL_VERSION,
+        "seed": SEED,
+        "folds": FOLDS,
+        "cnn_seeds": CNN_SEEDS,
+        "n_tce": len(meta),
+        "n_stars": int(len(set(stars))),
+        "labels": {k: int(v) for k, v in meta["av_training_set"].value_counts().items()},
+        "per_fold": {int(k): {"tces": int((fold == k).sum()), "stars": int(len(set(stars[fold == k])))} for k in range(1, FOLDS + 1)},
+        "versions": {"torch": torch.__version__, "sklearn": sklearn.__version__, "numpy": np.__version__},
+    }
+    RUN_INFO_PATH.write_text(json.dumps(info, indent=2))
     print(pd.DataFrame(rows).round(3).to_string(index=False))
 
 

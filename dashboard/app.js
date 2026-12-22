@@ -13,6 +13,7 @@ const GOLD_DIM = "rgba(199,168,120,0.55)";
 const state = {
   rows: [],
   metrics: [],
+  run: null,
   selected: null,
   pinned: [],
   filters: { label: "all", call: "all", query: "" },
@@ -115,7 +116,7 @@ function domeCaption(row) {
 
 async function loadView(row) {
   if (state.views[row.id]) return state.views[row.id];
-  const res = await fetch(`/api/tces/${row.kepid}/${row.tce_plnt_num}`);
+  const res = await fetch(`catalog/tces/${row.id}.json`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (state.views[row.id] = await res.json());
 }
@@ -143,7 +144,7 @@ async function renderPlots() {
     );
   } catch {
     clearTimeout(slow);
-    if (token === loadToken) Object.values(plots).forEach((p) => p.setMessage("Could not load this signal. Is the server still running?"));
+    if (token === loadToken) Object.values(plots).forEach((p) => p.setMessage("Could not load this signal. Its data file is missing or unreachable."));
     return;
   }
   clearTimeout(slow);
@@ -323,10 +324,11 @@ document.addEventListener("keydown", (event) => {
 window.addEventListener("hashchange", route);
 
 try {
-  const [rowsRes, metricsRes] = await Promise.all([fetch("/api/tces"), fetch("/api/metrics")]);
+  const [rowsRes, metricsRes, runRes] = await Promise.all([fetch("catalog/tces.json"), fetch("catalog/metrics.json"), fetch("catalog/run_info.json")]);
   if (!rowsRes.ok) throw new Error(`HTTP ${rowsRes.status}`);
   state.rows = await rowsRes.json();
   state.metrics = metricsRes.ok ? await metricsRes.json() : [];
+  state.run = runRes.ok ? await runRes.json() : null;
   const stars = new Set(state.rows.map((r) => r.kepid)).size;
   $("status").textContent = `${state.rows.length} signals · ${stars} stars cached`;
   railFilters = mountFilters($("rail-filters"), "rail", state, actions);
@@ -337,6 +339,6 @@ try {
   route();
   $("dome-boot").classList.add("is-done");
 } catch {
-  $("dome-boot").textContent = "Could not reach the TransitLens server. Start it with python src/serve_dashboard.py and reload.";
+  $("dome-boot").textContent = "Could not load the TransitLens catalogue (dashboard/catalog). Run python src/export_static.py, serve the dashboard folder, and reload.";
   route();
 }

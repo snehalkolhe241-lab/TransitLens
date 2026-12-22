@@ -1,0 +1,40 @@
+{
+  "model_version": "two-view-cnn-v1",
+  "seed": 42,
+  "folds": 5,
+  "cnn_seeds": 3,
+  "n_tce": 405,
+  "n_stars": 252,
+  "labels": {
+    "AFP": 251,
+    "NTP": 84,
+    "PC": 70
+  },
+  "per_fold": {
+    "1": {
+      "tces": 81,
+      "stars": 49
+    },
+    "2": {
+      "tces": 81,
+      "stars": 51
+    },
+    "3": {
+      "tces": 81,
+      "stars": 51
+    },
+    "4": {
+      "tces": 80,
+      "stars": 50
+    },
+    "5": {
+      "tces": 82,
+      "stars": 51
+    }
+  },
+  "versions": {
+    "torch": "2.16.0+cpu",
+    "sklearn": "1.10.0",
+    "numpy": "2.5.5"
+  }
+}
