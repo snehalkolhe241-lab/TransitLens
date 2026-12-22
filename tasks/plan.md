@@ -23,6 +23,7 @@ Build a laptop-scale Exoplanet Finder that folds Kepler light curves around DR24
 - Report AUC plus precision/recall for the planet class on test stars. Skip accuracy as the headline metric.
 - Layout from the guide: `data/` (gitignored), `src/`, `notebooks/` only if needed for plots, `README.md`, `requirements.txt`.
 - Out of scope for this 2-hour pass: full 12k-star download, Gradio/Streamlit demo, hyperparameter search, matching Shallue & Vanderburg 0.988 AUC, Kepler-90 scoring unless time remains after the README.
+- Phase 4 adds a local dashboard over the existing 40-star cache. No new training run is required.
 
 ## 2-hour clock
 
@@ -67,6 +68,18 @@ If MAST is slow, freeze the sample at whatever is cached by minute 40 and train 
 - [x] README has the results table, one planet-vs-false-positive plot, and limitations
 - [x] Ready for review
 
+### Phase 4: Observatory dashboard
+- [x] Task 9: Dashboard data API
+- [x] Task 10: Catalog with select and deselect
+- [x] Task 11: Selected TCE inspector
+- [x] Task 12: 3D observatory scene
+- [x] Task 13: Visual polish, run instructions, browser check
+
+### Checkpoint: Dashboard
+- [x] A local page lists the 59 cached TCEs
+- [x] Selecting and deselecting a TCE updates the plots, score, and 3D scene
+- [x] UI looks like a mission console, verified in the browser
+
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
@@ -78,7 +91,43 @@ If MAST is slow, freeze the sample at whatever is cached by minute 40 and train 
 | Tiny sample makes AUC noisy | Med | Stratify sample by label, report n_stars and n_tces next to AUC, do not claim paper-level numbers |
 | Empty bins / missing quarters | Med | Skip failed stars, fill empty bins with median, log skip counts |
 
+## Phase 4: Observatory dashboard
+
+The pipeline is done. There is still no place to browse the 59 cached TCEs. Phase 4 builds a local dashboard: pick stars and dips, compare them, see the CNN score, and look at a cinematic 3D transit scene.
+
+### Dashboard decisions
+- Serve the existing cache. Do not re-download stars or retrain unless the weights file is missing.
+- Backend: a small Python server that reads `data/views/views_meta.csv`, the `.npz` views, and `results/cnn.pt`, then returns JSON.
+- Frontend: one local web page, HTML/CSS/JS, with Three.js for the 3D scene. No React app unless the page outgrows one file.
+- Operate mode: the job is inspect and compare. The 3D scene is the movie layer; the catalog and plots stay readable.
+- Visual world: film observatory / mission console. Dark instrument panels, starfield, amber and cyan telemetry, real Kepler numbers. No purple gradient, no generic SaaS cards, no Inter-on-white AI look.
+- Select / deselect: click a TCE to inspect it; pin up to 3 TCEs to overlay local views; filters for PC / AFP / NTP and train / val / test.
+- 3D scene: a star, a transiting body, and the selected local view drawn as a light ribbon. Changing the selected TCE updates the scene.
+- Out of scope: user accounts, live MAST search, mobile app, hosting.
+
+### Dashboard clock
+| Window | Work |
+|--------|------|
+| Task 9 | JSON API for catalog, views, CNN scores |
+| Task 10 | Filterable catalog with select / deselect / pin |
+| Task 11 | Global and local plots for the current selection |
+| Task 12 | 3D star, transit, and light-ribbon scene |
+| Task 13 | Polish, README run steps, browser verification |
+
+## Risks and Mitigations
+
+| Risk | Impact | Mitigation |
+|------|--------|------------|
+| Local CSV has no labels | High | Join NASA TAP `av_training_set` on `kepid` + `tce_plnt_num` before any modeling |
+| MAST download too slow for 2 hours | High | Cache per star, sample 200-400 stars, freeze the sample at minute 40 |
+| Accidental leakage (`av_pp_*`, random TCE split, flatten without mask) | High | Ban Autovetter prediction columns, split by star, mask transits before flatten |
+| CPU training too slow | Med | Small CNN, few epochs, train only on cached sample views |
+| Tiny sample makes AUC noisy | Med | Stratify sample by label, report n_stars and n_tces next to AUC, do not claim paper-level numbers |
+| Empty bins / missing quarters | Med | Skip failed stars, fill empty bins with median, log skip counts |
+| Dashboard looks like a generic AI admin panel | High | Mission-console world, real data only, browser screenshots before calling it done |
+| 3D scene hides the actual light curve | High | Keep 2D global/local plots as the source of truth; 3D is the cinematic view of the same selection |
+
 ## Open Questions
 
-- None blocking. Scope is the 2-hour subset. Labels will be fetched from NASA TAP because the CSV in the folder does not include them.
-- Stretch, only if the README is done with time left: score Kepler-90 (KIC 11442793).
+- None blocking for Phase 4. Dashboard uses the existing 40-star cache and `results/cnn.pt`.
+- Stretch after the dashboard: grow the star sample, then score Kepler-90.

@@ -201,3 +201,127 @@
 - [x] Baseline and CNN test AUC are saved
 - [x] README has results, one strong plot, and limitations
 - [x] Ready for review
+
+## Task 9: Dashboard data API
+
+**Description:** Serve the cached TCEs, folded views, labels, and CNN planet probabilities as JSON so the dashboard never has to recompute the science pipeline.
+
+**Acceptance criteria:**
+- [x] `GET /api/tces` returns the 59 `status=ok` rows with kepid, label, split, period, duration, depth, and CNN probability
+- [x] `GET /api/tces/{kepid}/{n}` returns global (2001) and local (201) views for that TCE
+- [x] Server starts locally and reads `results/cnn.pt` plus the view cache
+
+**Verification:**
+- [x] Tests pass: start the server, then request `/api/tces` and one view URL
+- [x] Build succeeds: server stays up
+- [x] Manual check: one PC row has `planet=1` and a probability between 0 and 1
+
+**Dependencies:** Task 8
+
+**Files likely touched:**
+- `src/serve_dashboard.py`
+- `requirements.txt`
+
+**Estimated scope:** Small: 1-2 files
+
+## Task 10: Catalog with select and deselect
+
+**Description:** Build the dashboard catalog: a filterable list of TCEs where the user can select one to inspect, pin up to 3 for comparison, and deselect them.
+
+**Acceptance criteria:**
+- [x] Page lists all 59 cached TCEs with KIC, label, split, and CNN score
+- [x] Filters for PC / AFP / NTP and train / val / test work
+- [x] Click selects a TCE; click again or a clear control deselects it
+- [x] Pin / unpin works, max 3 pinned TCEs
+
+**Verification:**
+- [x] Tests pass: page loads against the local server
+- [x] Build succeeds: no console errors on first load
+- [x] Manual check: filter to PC, select one, deselect it, pin two others
+
+**Dependencies:** Task 9
+
+**Files likely touched:**
+- `dashboard/index.html`
+- `dashboard/app.js`
+- `dashboard/styles.css`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 11: Selected TCE inspector
+
+**Description:** When a TCE is selected, show its global view, local view, metadata, true label, and CNN probability. Pinned TCEs overlay on the local-view plot.
+
+**Acceptance criteria:**
+- [x] Selected TCE shows global and local folded views from the API
+- [x] Inspector shows period, duration, depth, label, split, and CNN probability
+- [x] Pinned TCEs overlay on the local view and can be removed
+- [x] Empty selection shows a clear empty state
+
+**Verification:**
+- [x] Tests pass: selecting KIC 2837111 draws a centered dip
+- [x] Build succeeds: plots update without a full page reload
+- [x] Manual check: overlay a PC and an AFP and tell them apart by eye
+
+**Dependencies:** Task 10
+
+**Files likely touched:**
+- `dashboard/app.js`
+- `dashboard/index.html`
+- `dashboard/styles.css`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 12: 3D observatory scene
+
+**Description:** Add the movie layer: a 3D star, a transiting body, and the selected local view as a light ribbon. The scene follows the current selection.
+
+**Acceptance criteria:**
+- [x] 3D scene renders a star and a body that crosses it
+- [x] Light ribbon matches the selected TCE local view
+- [x] Changing or clearing the selection updates or resets the scene
+- [x] Scene can be orbited with the mouse; 2D plots remain visible
+
+**Verification:**
+- [x] Tests pass: page loads Three.js with no WebGL error on this laptop
+- [x] Build succeeds: selecting another TCE changes the ribbon
+- [x] Manual check: PC transit looks like a dip; clearing selection returns to idle
+
+**Dependencies:** Task 11
+
+**Files likely touched:**
+- `dashboard/scene.js`
+- `dashboard/app.js`
+- `dashboard/index.html`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 13: Visual polish, run instructions, browser check
+
+**Description:** Make the dashboard look like a film observatory console, document how to start it, and verify the select / deselect flow in the browser.
+
+**Acceptance criteria:**
+- [x] UI uses a dark mission-console look with real Kepler labels and numbers
+- [x] README says how to start the dashboard and what to click
+- [x] Desktop and a narrower window both remain usable
+- [x] Browser check covers filter, select, pin, deselect, and 3D update
+
+**Verification:**
+- [x] Tests pass: dashboard still serves `/api/tces`
+- [x] Build succeeds: README run command starts the page
+- [x] Manual check: browser walkthrough of the full inspect flow
+
+**Dependencies:** Task 12
+
+**Files likely touched:**
+- `dashboard/styles.css`
+- `README.md`
+- `dashboard/index.html`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Checkpoint: After Tasks 9-13
+- [x] Local dashboard lists the cached TCEs
+- [x] Select, pin, and deselect update plots, score, and 3D scene
+- [x] Browser verification done
+- [x] Ready for review
