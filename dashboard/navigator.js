@@ -1,16 +1,21 @@
 import { LABELS, el, fmt, svgIcon, ICONS } from "./format.js";
 
 const LABEL_OPTIONS = [["all", "All"], ["PC", "PC"], ["AFP", "AFP"], ["NTP", "NTP"]];
-const SPLIT_OPTIONS = [["all", "All"], ["train", "Train"], ["val", "Val"], ["test", "Test"]];
+const CALL_OPTIONS = [["all", "All"], ["unsure", "Unsure"], ["wrong", "Wrong"]];
+
+/** The model calls a planet at 0.5; "wrong" means that call disagrees with the DR24 label. */
+export const disagrees = (row) => row.prob >= 0.5 !== (row.planet === 1);
+const CALLS = {
+  all: () => true,
+  unsure: (row) => row.prob >= 0.3 && row.prob <= 0.7,
+  wrong: disagrees,
+};
 
 export function filtered(state) {
-  const { label, split, query } = state.filters;
+  const { label, call, query } = state.filters;
   const q = query.trim().replace(/^kic\s*/i, "");
   return state.rows.filter(
-    (row) =>
-      (label === "all" || row.label === label) &&
-      (split === "all" || row.split === split) &&
-      (!q || String(row.kepid).includes(q))
+    (row) => (label === "all" || row.label === label) && CALLS[call](row) && (!q || String(row.kepid).includes(q))
   );
 }
 
@@ -49,7 +54,7 @@ export function mountFilters(container, suffix, state, actions) {
       input
     ),
     segment(`label-${suffix}`, "Classification", LABEL_OPTIONS, state.filters.label, (v) => actions.setFilter("label", v)),
-    segment(`split-${suffix}`, "Split", SPLIT_OPTIONS, state.filters.split, (v) => actions.setFilter("split", v))
+    segment(`call-${suffix}`, "Model call", CALL_OPTIONS, state.filters.call, (v) => actions.setFilter("call", v))
   );
   return {
     sync() {
@@ -100,8 +105,8 @@ export function renderCatalog(list, countEl, state, actions) {
             "span",
             { class: "entry-meta" },
             el("span", { class: `tag tag-${row.label}` }, row.label),
-            el("span", {}, row.split),
-            el("span", {}, `${fmt(row.period, 2)} d`)
+            el("span", {}, `${fmt(row.period, 2)} d`),
+            disagrees(row) ? el("span", { class: "flag", title: "The model's call disagrees with the DR24 label" }, "disagrees") : null
           )
         ),
         el(

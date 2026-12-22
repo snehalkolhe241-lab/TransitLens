@@ -5,12 +5,12 @@ const COLUMNS = [
   { key: "kepid", label: "Kepler ID", text: (r) => `KIC ${r.kepid}` },
   { key: "tce_plnt_num", label: "TCE", text: (r) => String(r.tce_plnt_num) },
   { key: "label", label: "Label", text: (r) => r.label, cls: (r) => `tag tag-${r.label}`, title: (r) => LABELS[r.label].name },
-  { key: "split", label: "Split", text: (r) => r.split },
+  { key: "fold", label: "Fold", text: (r) => String(r.fold), num: true },
   { key: "period", label: "Period (d)", text: (r) => fmt(r.period, 3), num: true },
   { key: "duration", label: "Duration (h)", text: (r) => fmt(r.duration, 2), num: true },
   { key: "depth_tce", label: "Depth (ppm)", text: (r) => fmt(r.depth_tce, 0), num: true },
   { key: "model_snr", label: "SNR", text: (r) => fmt(r.model_snr, 1), num: true },
-  { key: "prob", label: "CNN output", text: (r) => fmt(r.prob, 3), num: true },
+  { key: "prob", label: "CNN score", text: (r) => fmt(r.prob, 3), num: true },
 ];
 
 export function renderObservations(head, body, state, actions) {

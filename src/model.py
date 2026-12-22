@@ -1,36 +1,40 @@
-"""Two-view 1D CNN for Kepler TCE classification."""
+"""1D CNNs for Kepler TCE classification."""
 
 import torch
 from torch import nn
 
 
-class TwoViewCNN(nn.Module):
-    def __init__(self):
+def conv_block(c_in, c_out, pool):
+    return [nn.Conv1d(c_in, c_out, 5, padding=2), nn.BatchNorm1d(c_out), nn.ReLU(), nn.MaxPool1d(pool)]
+
+
+def branch(width, pool):
+    return nn.Sequential(
+        *conv_block(1, width, pool),
+        *conv_block(width, width * 2, pool),
+        *conv_block(width * 2, width * 4, 1),
+        nn.AdaptiveAvgPool1d(8),
+        nn.Flatten(),
+    )
+
+
+class ViewCNN(nn.Module):
+    """Global and/or local view branches into one planet logit. `views` selects the ablation."""
+
+    def __init__(self, views=("glob", "loc"), width=12, dropout=0.4):
         super().__init__()
-        self.glob = nn.Sequential(
-            nn.Conv1d(1, 8, kernel_size=5, padding=2),
-            nn.ReLU(),
-            nn.MaxPool1d(5),
-            nn.Conv1d(8, 16, kernel_size=5, padding=2),
-            nn.ReLU(),
-            nn.MaxPool1d(5),
-            nn.AdaptiveAvgPool1d(16),
-        )
-        self.loc = nn.Sequential(
-            nn.Conv1d(1, 8, kernel_size=5, padding=2),
-            nn.ReLU(),
-            nn.MaxPool1d(2),
-            nn.Conv1d(8, 16, kernel_size=5, padding=2),
-            nn.ReLU(),
-            nn.AdaptiveAvgPool1d(16),
-        )
+        self.views = views
+        self.glob = branch(width, 5) if "glob" in views else None
+        self.loc = branch(width, 2) if "loc" in views else None
         self.head = nn.Sequential(
-            nn.Linear(16 * 16 * 2, 32),
-            nn.ReLU(),
-            nn.Linear(32, 1),
+            nn.Dropout(dropout), nn.Linear(len(views) * width * 4 * 8, 32), nn.ReLU(), nn.Dropout(dropout), nn.Linear(32, 1)
         )
 
     def forward(self, glob, loc):
-        g = self.glob(glob).flatten(1)
-        l = self.loc(loc).flatten(1)
-        return self.head(torch.cat([g, l], dim=1)).squeeze(1)
+        feats = []
+        if self.glob is not None:
+            feats.append(self.glob(glob))
+        if self.loc is not None:
+            feats.append(self.loc(loc))
+        return self.head(torch.cat(feats, dim=1)).squeeze(1)
+

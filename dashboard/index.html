@@ -74,7 +74,7 @@
       <div class="page">
         <header class="page-head">
           <h1 id="obs-title">Observations</h1>
-          <p>Every cached TCE with its DR24 label, star-level split, and CNN output. Choose a row to open it in Explore.</p>
+          <p>Every cached TCE with its DR24 label, cross-validation fold, and out-of-fold CNN score. Choose a row to open it in Explore.</p>
         </header>
         <div class="obs-filters" id="obs-filters"></div>
         <div class="table-wrap">
@@ -97,14 +97,14 @@
 
         <h2>Data</h2>
         <p>The catalogue is the Kepler Q1–Q17 DR24 TCE table. Labels come from the NASA Exoplanet Archive column <code>av_training_set</code>: planet candidate (PC), astrophysical false positive (AFP), and non-transiting phenomenon (NTP). The Autovetter prediction columns are never used, so the labels are not leaked into the model.</p>
-        <p>Light curves are Kepler long-cadence photometry downloaded with lightkurve for a sample of stars. This build has 59 TCEs on 40 stars cached locally.</p>
+        <p>Light curves are Kepler long-cadence photometry downloaded with lightkurve for a label-stratified sample of stars, cached locally. The Model page shows the exact counts.</p>
 
         <h2>Method</h2>
-        <p>Stars, not TCEs, are split into train, validation and test sets, so one star never appears on both sides. Each light curve is flattened with the transits masked, then folded on the TCE period into a global view of 2001 bins and a local view of 201 bins around the transit.</p>
-        <p>Two models are compared: a gradient-boosted baseline on period, duration and depth, and a two-view 1D convolutional network that reads both folded views.</p>
+        <p>Each light curve is flattened with the transits masked, then folded on the TCE period into a global view of 2001 bins and a local view of 201 bins around the transit.</p>
+        <p>Evaluation is five-fold cross-validation with folds split by star, so one star never appears in both training and scoring. Every TCE gets one out-of-fold score. Five models are compared: boosted trees on period, duration and depth; boosted trees on all DR24 pipeline-fit columns; a CNN on the global view only; a CNN on the local view only; and the two-view CNN, an ensemble of three seeds with flip and noise augmentation.</p>
 
         <h2>Reading the score</h2>
-        <p>The CNN score is a model output between 0 and 1. It is not the probability that a planet exists, and it is not a confirmation. The held-out test set here has 6 TCEs on 4 stars, so its metrics are too small to support a scientific claim.</p>
+        <p>The CNN score is a model output between 0 and 1. It is not the probability that a planet exists, and it is not a confirmation. The labels are Autovetter classifications, not confirmations, so a score that disagrees with a label is a prompt to look at the curve, not proof the label is wrong. Use the Wrong and Unsure filters to find those cases.</p>
 
         <h2>The 3D system</h2>
         <p>The scene is an illustration. Star colour follows the DR24 stellar temperature fit, and the body’s size relative to its star follows the square root of the transit depth. Orbit distance, speed, viewing angle and surface appearance are not measured; they are drawn to make the selection legible. Non-transiting signals are drawn without a body, and false positives with a neutral occulting body. The transit playback is a demonstration: the body is enlarged when its true size would be invisible, the brightness dip is exaggerated (at most 22 %), and playback slows near transit. The gold marker on the light curves shows where the demonstration is, against the real folded data.</p>

@@ -1,4 +1,4 @@
-# Task List: Exoplanet Finder (2-hour subset)
+﻿# Task List: Exoplanet Finder (2-hour subset)
 
 ## Task 1: Project skeleton and Python env
 
@@ -325,3 +325,10 @@
 - [x] Select, pin, and deselect update plots, score, and 3D scene
 - [x] Browser verification done
 - [x] Ready for review
+
+## Phase 5: Credible ML
+
+- [x] Task 14: Download the 400-star sample and rebuild views
+- [x] Task 15: Cross-validated evaluation harness
+- [x] Task 16: Results figures, error analysis, README and Model page
+- [x] Task 17: Dashboard shows out-of-fold scores, fold filter, grouped navigator

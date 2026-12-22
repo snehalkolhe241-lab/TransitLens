@@ -15,7 +15,7 @@ const state = {
   metrics: [],
   selected: null,
   pinned: [],
-  filters: { label: "all", split: "all", query: "" },
+  filters: { label: "all", call: "all", query: "" },
   sort: { key: "prob", dir: -1 },
   views: {},
 };
@@ -264,7 +264,7 @@ const actions = {
     render();
   },
   resetFilters() {
-    state.filters = { label: "all", split: "all", query: "" };
+    state.filters = { label: "all", call: "all", query: "" };
     render();
   },
   sortBy(key) {

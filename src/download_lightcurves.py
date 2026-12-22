@@ -1,7 +1,8 @@
 """Download Kepler long-cadence light curves and cache time/flux per star."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import time as tm
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 import lightkurve as lk
@@ -38,12 +39,18 @@ def fetch_one(kepid):
     path = cache_path(kepid)
     if path.exists():
         return {"kepid": kepid, "status": "cached", "n": "", "error": ""}
-    try:
-        time, flux = load_lc(kepid)
-        np.savez_compressed(path, time=time, flux=flux)
-        return {"kepid": kepid, "status": "ok", "n": len(time), "error": ""}
-    except Exception as exc:
-        return {"kepid": kepid, "status": "fail", "n": "", "error": str(exc)}
+    error = ""
+    for attempt in range(3):  # MAST drops connections under load
+        try:
+            time, flux = load_lc(kepid)
+            np.savez_compressed(path, time=time, flux=flux)
+            return {"kepid": kepid, "status": "ok", "n": len(time), "error": ""}
+        except Exception as exc:
+            error = str(exc)
+            if "no Kepler" in error:
+                break
+            tm.sleep(5 * (attempt + 1))
+    return {"kepid": kepid, "status": "fail", "n": "", "error": error}
 
 
 def main():
@@ -61,7 +68,7 @@ def main():
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     rows = []
-    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:  # lightkurve's downloader is not thread-safe
         futures = [pool.submit(fetch_one, kepid) for kepid in sample["kepid"]]
         for fut in as_completed(futures):
             row = fut.result()

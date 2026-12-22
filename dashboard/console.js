@@ -43,7 +43,6 @@ export function renderConsole(root, state, actions, position) {
     return;
   }
   const label = LABELS[row.label];
-  const trainCount = state.rows.filter((r) => r.split === "train").length;
   const pinIndex = state.pinned.indexOf(row.id);
   root.replaceChildren(
     el(
@@ -58,7 +57,7 @@ export function renderConsole(root, state, actions, position) {
       )
     ),
     el("h2", { class: "console-title" }, `KIC ${row.kepid}`),
-    el("p", { class: "console-sub" }, `TCE ${row.tce_plnt_num} · ${row.split} split`),
+    el("p", { class: "console-sub" }, `TCE ${row.tce_plnt_num} · cross-validation fold ${row.fold}`),
     el(
       "p",
       { class: "console-class" },
@@ -115,7 +114,7 @@ export function renderConsole(root, state, actions, position) {
 
     section(
       "Model",
-      el("p", { class: "console-note" }, `Two-view 1D CNN, trained on ${trainCount} cached TCEs. Score computed locally from results/cnn.pt.`)
+      el("p", { class: "console-note" }, `Two-view 1D CNN. This score is out-of-fold: it comes from models trained on the other four folds, so the model never saw this star.`)
     ),
 
     el(

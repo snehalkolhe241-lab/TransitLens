@@ -1,4 +1,4 @@
-# Product
+﻿# Product
 
 <!-- impeccable:product-schema 1 -->
 
@@ -33,8 +33,8 @@ The dashboard shows the same two folded views the CNN was trained on, not a gene
 ## Constraints
 
 - Local only, no accounts
-- Uses the existing 40-star cache and `results/cnn.pt`
-- Test-set metrics are noisy; the UI must not present 1.000 AUC as a settled scientific result
+- Serves cached light curves and the out-of-fold scores in `results/oof_predictions.csv`
+- Metrics carry confidence intervals; the UI must not present a cross-validated AUC as a settled scientific result
 
 ## Brand commitments
 

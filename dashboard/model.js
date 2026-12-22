@@ -1,30 +1,34 @@
 import { LABELS, el, fmt } from "./format.js";
+import { disagrees } from "./navigator.js";
 
-const SPLITS = [
-  { key: "train", name: "Train", color: "#6f727a" },
-  { key: "val", name: "Validation", color: "#9a8fb0" },
-  { key: "test", name: "Test", color: "#8aafc0" },
-];
 const THRESHOLD = 0.5;
+// Drawn in this order; the headline model is last so it sits on top.
+const MODELS = [
+  { key: "baseline", name: "Period, duration, depth (trees)", color: "#6f727a", width: 1.2, dash: [] },
+  { key: "pipeline", name: "All DR24 pipeline fits (trees)", color: "#9a8fb0", width: 1.2, dash: [] },
+  { key: "cnn_global", name: "CNN, global view only", color: "#5f8294", width: 1.2, dash: [5, 3] },
+  { key: "cnn_local", name: "CNN, local view only", color: "#8aafc0", width: 1.2, dash: [2, 3] },
+  { key: "cnn", name: "Two-view CNN", color: "#e8ecef", width: 2, dash: [] },
+];
 
-/** Rank AUC (Mann–Whitney). Null when a split has only one class. */
-export function auc(rows) {
-  const pos = rows.filter((r) => r.planet === 1).map((r) => r.prob);
-  const neg = rows.filter((r) => r.planet !== 1).map((r) => r.prob);
+/** Rank AUC (Mann–Whitney) of one model's out-of-fold scores. */
+export function auc(rows, key) {
+  const pos = rows.filter((r) => r.planet === 1).map((r) => r.scores[key]);
+  const neg = rows.filter((r) => r.planet !== 1).map((r) => r.scores[key]);
   if (!pos.length || !neg.length) return null;
   let wins = 0;
   for (const p of pos) for (const n of neg) wins += p > n ? 1 : p === n ? 0.5 : 0;
   return wins / (pos.length * neg.length);
 }
 
-function rocPoints(rows) {
+function rocPoints(rows, key) {
   const P = rows.filter((r) => r.planet === 1).length;
   const N = rows.length - P;
   if (!P || !N) return null;
   const pts = [[0, 0]];
   let tp = 0;
   let fp = 0;
-  [...rows].sort((a, b) => b.prob - a.prob).forEach((r) => {
+  [...rows].sort((a, b) => b.scores[key] - a.scores[key]).forEach((r) => {
     if (r.planet === 1) tp += 1;
     else fp += 1;
     pts.push([fp / N, tp / P]);
@@ -32,10 +36,10 @@ function rocPoints(rows) {
   return pts;
 }
 
-function confusion(rows) {
+function confusion(rows, key) {
   const c = { tp: 0, fp: 0, fn: 0, tn: 0 };
   for (const r of rows) {
-    const call = r.prob >= THRESHOLD;
+    const call = r.scores[key] >= THRESHOLD;
     if (r.planet === 1) c[call ? "tp" : "fn"] += 1;
     else c[call ? "fp" : "tn"] += 1;
   }
@@ -60,7 +64,7 @@ function canvasPlot(draw, label) {
   return canvas;
 }
 
-function rocCanvas(bySplit) {
+function rocCanvas(curves) {
   return canvasPlot((ctx, w, h) => {
     const pad = 34;
     const size = Math.min(w, h) - pad - 10;
@@ -83,9 +87,9 @@ function rocCanvas(bySplit) {
     ctx.moveTo(px(0), py(0));
     ctx.lineTo(px(1), py(1));
     ctx.stroke();
-    ctx.setLineDash([]);
     ctx.fillStyle = "#92949a";
     ctx.textAlign = "center";
+    ctx.setLineDash([]);
     ctx.fillText("0", px(0), py(0) + 10);
     ctx.fillText("1", px(1), py(0) + 10);
     ctx.fillText("1", px(0) - 10, py(1));
@@ -95,16 +99,18 @@ function rocCanvas(bySplit) {
     ctx.rotate(-Math.PI / 2);
     ctx.fillText("true positive rate", 0, 0);
     ctx.restore();
-    for (const split of SPLITS) {
-      const pts = bySplit[split.key].roc;
+    for (const m of MODELS) {
+      const pts = curves[m.key];
       if (!pts) continue;
-      ctx.strokeStyle = split.color;
-      ctx.lineWidth = split.key === "test" ? 1.8 : 1.2;
+      ctx.strokeStyle = m.color;
+      ctx.lineWidth = m.width;
+      ctx.setLineDash(m.dash);
       ctx.beginPath();
       pts.forEach(([x, y], i) => (i ? ctx.lineTo(px(x), py(y)) : ctx.moveTo(px(x), py(y))));
       ctx.stroke();
     }
-  }, "ROC curves for the CNN on train, validation and test splits");
+    ctx.setLineDash([]);
+  }, "ROC curves of all five models on out-of-fold scores");
 }
 
 function stripCanvas(rows) {
@@ -137,10 +143,10 @@ function stripCanvas(rows) {
       rows
         .filter((r) => r.label === label)
         .forEach((r, j) => {
-          const jitter = (((j * 37) % 11) / 10 - 0.5) * row * 0.5;
+          const jitter = (((j * 37) % 11) / 10 - 0.5) * row * 0.7;
           ctx.beginPath();
-          ctx.arc(px(r.prob), cy + jitter, 3, 0, Math.PI * 2);
-          if (r.split === "test") {
+          ctx.arc(px(r.prob), cy + jitter, 2.5, 0, Math.PI * 2);
+          if (disagrees(r)) {
             ctx.fillStyle = LABELS[label].color;
             ctx.fill();
           } else {
@@ -150,49 +156,48 @@ function stripCanvas(rows) {
           }
         });
     });
-  }, "CNN output for every cached TCE, grouped by label");
+  }, "Out-of-fold CNN score for every TCE, grouped by label");
 }
 
+const ci = (m, key, digits = 3) => `${fmt(m[key], digits)} (${fmt(m[`${key}_lo`], digits)}–${fmt(m[`${key}_hi`], digits)})`;
+
 export function renderModel(root, rows, metrics) {
-  const bySplit = {};
-  for (const split of SPLITS) {
-    const subset = rows.filter((r) => r.split === split.key);
-    const c = confusion(subset);
-    bySplit[split.key] = {
-      rows: subset,
-      stars: new Set(subset.map((r) => r.kepid)).size,
-      auc: auc(subset),
-      roc: rocPoints(subset),
-      c,
-      precision: c.tp + c.fp ? c.tp / (c.tp + c.fp) : null,
-      recall: c.tp + c.fn ? c.tp / (c.tp + c.fn) : null,
-    };
-  }
-  const test = bySplit.test;
+  const stars = new Set(rows.map((r) => r.kepid)).size;
+  const planets = rows.filter((r) => r.planet === 1).length;
+  const byKey = Object.fromEntries(metrics.map((m) => [m.model, m]));
+  const curves = Object.fromEntries(MODELS.map((m) => [m.key, rocPoints(rows, m.key)]));
+  const c = confusion(rows, "cnn");
+  const precision = c.tp + c.fp ? c.tp / (c.tp + c.fp) : null;
+  const recall = c.tp + c.fn ? c.tp / (c.tp + c.fn) : null;
 
   const metricsBlock = metrics.length
-    ? el(
+    ? el("div", { class: "table-wrap" }, el(
         "table",
         { class: "data-table" },
-        el("thead", {}, el("tr", {}, ["Model", "AUC", "Precision", "Recall", "TCEs", "Stars"].map((h) => el("th", { scope: "col" }, h)))),
+        el(
+          "thead",
+          {},
+          el("tr", {}, ["Model", "ROC AUC (95% CI)", "PR AUC (95% CI)", "Precision", "Recall", "AUC by fold"].map((h) => el("th", { scope: "col" }, h)))
+        ),
         el(
           "tbody",
           {},
-          metrics.map((m) =>
-            el(
+          MODELS.filter((m) => byKey[m.key]).map((m) => {
+            const row = byKey[m.key];
+            return el(
               "tr",
               {},
-              el("th", { scope: "row" }, m.model === "cnn" ? "Two-view CNN" : m.model === "baseline" ? "Gradient-boosted baseline" : m.model),
-              el("td", {}, fmt(m.auc, 3)),
-              el("td", {}, fmt(m.precision, 3)),
-              el("td", {}, fmt(m.recall, 3)),
-              el("td", {}, String(m.n_tce)),
-              el("td", {}, String(m.n_stars))
-            )
-          )
+              el("th", { scope: "row" }, el("span", { class: "swatch line", style: `background:${m.color}` }), m.name),
+              el("td", {}, ci(row, "auc")),
+              el("td", {}, ci(row, "ap")),
+              el("td", {}, fmt(row.precision, 3)),
+              el("td", {}, fmt(row.recall, 3)),
+              el("td", {}, `${fmt(row.fold_auc_mean, 3)} ± ${fmt(row.fold_auc_std, 3)}`)
+            );
+          })
         )
-      )
-    : el("p", { class: "unavailable" }, "No evaluation results yet. Run src/evaluate.py to write results/metrics.csv.");
+      ))
+    : el("p", { class: "unavailable" }, "No evaluation results yet. Run src/cv_eval.py to write results/metrics.csv.");
 
   root.replaceChildren(
     el(
@@ -202,17 +207,25 @@ export function renderModel(root, rows, metrics) {
       el(
         "p",
         {},
-        `The held-out test split has ${test.rows.length} TCEs on ${test.stars} stars. Every number below comes from the cached sample, which is too small to support a scientific claim.`
+        `${rows.length} TCEs on ${stars} Kepler stars, ${planets} of them planet candidates (${((planets / rows.length) * 100).toFixed(0)}%). Five-fold cross-validation, with folds split by star: every score below comes from a model that never saw that star.`
       )
     ),
 
     el(
       "section",
       { class: "model-sec" },
-      el("h2", {}, "Held-out test results"),
-      el("p", { class: "sec-note" }, "From results/metrics.csv, written by the evaluation script. Precision and recall use a 0.5 threshold on the planet class."),
+      el("h2", {}, "Out-of-fold results"),
+      el(
+        "p",
+        { class: "sec-note" },
+        `Intervals are 95% bootstrap intervals, resampling stars. Precision and recall use a 0.5 threshold on the planet class. A model with no skill scores a PR AUC near the planet fraction, ${(planets / rows.length).toFixed(2)}.`
+      ),
       metricsBlock,
-      el("p", { class: "sec-note" }, "Feature importance was not computed for either model, so it is not shown.")
+      el(
+        "p",
+        { class: "sec-note" },
+        "The two single-view CNNs are an ablation: they show how much each view adds. The pipeline-feature model uses only DR24 fit columns, never the Autovetter outputs."
+      )
     ),
 
     el(
@@ -221,53 +234,45 @@ export function renderModel(root, rows, metrics) {
       el(
         "div",
         { class: "roc" },
-        el("h2", {}, "ROC by split"),
-        el("p", { class: "sec-note" }, "Recomputed in the browser from the CNN scores served for the cached TCEs."),
-        rocCanvas(bySplit),
+        el("h2", {}, "ROC, all folds pooled"),
+        el("p", { class: "sec-note" }, "Recomputed in the browser from the out-of-fold scores."),
+        rocCanvas(curves),
         el(
           "ul",
           { class: "legend" },
-          SPLITS.map((s) =>
-            el("li", {}, el("span", { class: "swatch line", style: `background:${s.color}` }), `${s.name} · AUC ${bySplit[s.key].auc === null ? "n/a" : fmt(bySplit[s.key].auc, 3)}`)
+          MODELS.map((m) =>
+            el("li", {}, el("span", { class: "swatch line", style: `background:${m.color}` }), `${m.name} · AUC ${fmt(auc(rows, m.key), 3)}`)
           )
         )
       ),
       el(
         "div",
         { class: "splits" },
-        el("h2", {}, "Confusion at 0.5"),
+        el("h2", {}, "Two-view CNN at 0.5"),
         el("p", { class: "sec-note" }, "Planet means PC. AFP and NTP count as not planet."),
         el(
           "div",
-          { class: "split-grid" },
-          SPLITS.map((s) => {
-            const d = bySplit[s.key];
-            return el(
-              "div",
-              { class: "split-col" },
-              el("h3", {}, s.name),
-              el("p", { class: "split-n" }, `${d.rows.length} TCEs · ${d.stars} stars`),
-              el(
-                "table",
-                { class: "confusion" },
-                el("thead", {}, el("tr", {}, el("td", {}), el("th", { scope: "col" }, "Called planet"), el("th", { scope: "col" }, "Called not"))),
-                el(
-                  "tbody",
-                  {},
-                  el("tr", {}, el("th", { scope: "row" }, "PC"), el("td", { class: "hit" }, String(d.c.tp)), el("td", {}, String(d.c.fn))),
-                  el("tr", {}, el("th", { scope: "row" }, "Not PC"), el("td", {}, String(d.c.fp)), el("td", { class: "hit" }, String(d.c.tn)))
-                )
-              ),
-              el(
-                "dl",
-                { class: "readout" },
-                el("dt", {}, "Precision"),
-                el("dd", {}, fmt(d.precision, 3)),
-                el("dt", {}, "Recall"),
-                el("dd", {}, fmt(d.recall, 3))
-              )
-            );
-          })
+          { class: "split-col" },
+          el("p", { class: "split-n" }, `${rows.length} TCEs · ${stars} stars`),
+          el(
+            "table",
+            { class: "confusion" },
+            el("thead", {}, el("tr", {}, el("td", {}), el("th", { scope: "col" }, "Called planet"), el("th", { scope: "col" }, "Called not"))),
+            el(
+              "tbody",
+              {},
+              el("tr", {}, el("th", { scope: "row" }, "PC"), el("td", { class: "hit" }, String(c.tp)), el("td", {}, String(c.fn))),
+              el("tr", {}, el("th", { scope: "row" }, "Not PC"), el("td", {}, String(c.fp)), el("td", { class: "hit" }, String(c.tn)))
+            )
+          ),
+          el(
+            "dl",
+            { class: "readout" },
+            el("dt", {}, "Precision"),
+            el("dd", {}, fmt(precision, 3)),
+            el("dt", {}, "Recall"),
+            el("dd", {}, fmt(recall, 3))
+          )
         )
       )
     ),
@@ -276,25 +281,16 @@ export function renderModel(root, rows, metrics) {
       "section",
       { class: "model-sec" },
       el("h2", {}, "Scores by label"),
-      el("p", { class: "sec-note" }, "Each mark is one cached TCE. Filled marks are test TCEs; outlines are train and validation. The dashed line is the 0.5 threshold."),
+      el(
+        "p",
+        { class: "sec-note" },
+        "Each mark is one TCE. Filled marks are where the model's call disagrees with the DR24 label; outlines agree. The dashed line is the 0.5 threshold."
+      ),
       stripCanvas(rows),
       el(
-        "table",
-        { class: "data-table compact" },
-        el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Label"), SPLITS.map((s) => el("th", { scope: "col" }, s.name)), el("th", { scope: "col" }, "All"))),
-        el(
-          "tbody",
-          {},
-          Object.entries(LABELS).map(([key, info]) =>
-            el(
-              "tr",
-              {},
-              el("th", { scope: "row" }, el("span", { class: "swatch", style: `background:${info.color}` }), info.name),
-              SPLITS.map((s) => el("td", {}, String(bySplit[s.key].rows.filter((r) => r.label === key).length))),
-              el("td", {}, String(rows.filter((r) => r.label === key).length))
-            )
-          )
-        )
+        "p",
+        { class: "sec-note" },
+        `Limits: the labels are Autovetter classifications, not confirmations, and some PC are eclipsing binaries. The sample is ${stars} of about 12,700 stars. Kepler DR24 only.`
       )
     )
   );

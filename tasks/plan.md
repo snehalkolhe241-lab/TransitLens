@@ -1,4 +1,4 @@
-# Implementation Plan: Exoplanet Finder (Project 1, 2-hour subset)
+﻿# Implementation Plan: Exoplanet Finder (Project 1, 2-hour subset)
 
 ## Overview
 
@@ -131,3 +131,26 @@ The pipeline is done. There is still no place to browse the 59 cached TCEs. Phas
 
 - None blocking for Phase 4. Dashboard uses the existing 40-star cache and `results/cnn.pt`.
 - Stretch after the dashboard: grow the star sample, then score Kepler-90.
+
+## Phase 5: Credible ML (400 stars, cross-validation, honest scores)
+
+Why: the 40-star run has a 6-TCE test set, so its AUC means nothing. Phase 5 makes the numbers defensible.
+
+### Decisions
+- **Data:** the existing stratified sample, 400 stars, about 640 TCEs, 143 planet candidates. Download is resumable.
+- **Evaluation:** 5-fold stratified group cross-validation over all TCEs, grouped by star. Every TCE gets one out-of-fold score from a model that never saw its star. This replaces the single 6-TCE test split.
+- **Metrics:** pooled out-of-fold ROC AUC and PR AUC with 95% bootstrap intervals (resampled by star), per-fold mean and spread, precision and recall at 0.5.
+- **Models compared:** (1) period, duration, depth baseline; (2) boosted trees on all DR24 pipeline-fit features (SNR, impact, radii, stellar parameters; no Autovetter columns); (3) CNN on the global view only; (4) CNN on the local view only; (5) two-view CNN, 3-seed ensemble. The ablation shows what each view adds.
+- **CNN training:** wider net with batch norm and dropout, flip and noise augmentation, class-weighted loss, early stopping on a star-grouped inner validation set.
+- **Dashboard:** show the out-of-fold score, so no TCE is ever scored by a model trained on it. The split filter becomes a fold filter.
+- **Out of scope:** full 12k-star download, hyperparameter search, matching published AUCs.
+
+### Tasks
+- [x] Task 14: Download the 400-star sample and rebuild views
+- [x] Task 15: Cross-validated evaluation harness (folds, bootstrap CIs, models 1-5)
+- [x] Task 16: Results figures, error analysis, README and Model page from the new numbers
+- [x] Task 17: Dashboard shows out-of-fold scores, fold filter, grouped navigator, quick filters
+
+Checkpoints: after Task 14 (views for >= 350 stars), after Task 15 (metrics + OOF file exist), after Task 17 (browser check).
+
+**Outcome:** 405 TCEs on 252 stars (download stopped early: MAST gave about 2-3 stars/min), 70 planet candidates. Two-view CNN ROC AUC 0.941 (0.912-0.964), period/duration/depth baseline 0.893, pipeline-fit trees 0.944; CNN vs baseline +0.048 (paired 95% CI +0.013 to +0.085), CNN vs pipeline not distinguishable. Navigator stays flat with Wrong/Unsure filters instead of grouping by star.

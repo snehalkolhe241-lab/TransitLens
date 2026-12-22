@@ -8,18 +8,15 @@ from urllib.parse import urlparse
 
 import numpy as np
 import pandas as pd
-import torch
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from model import TwoViewCNN
 
 ROOT = Path(__file__).resolve().parents[1]
 META_PATH = ROOT / "data" / "views" / "views_meta.csv"
 VIEW_DIR = ROOT / "data" / "views"
 LC_DIR = ROOT / "data" / "lightcurves"
 TCE_PATH = ROOT / "data" / "q1_q17_dr24_tce.csv"
-WEIGHTS_PATH = ROOT / "results" / "cnn.pt"
+OOF_PATH = ROOT / "results" / "oof_predictions.csv"
 METRICS_PATH = ROOT / "results" / "metrics.csv"
+MODELS = ["baseline", "pipeline", "cnn_global", "cnn_local", "cnn"]
 # DR24 pipeline fits shown in the inspector; the CNN never sees these.
 FIT_COLS = ["tce_depth", "tce_model_snr", "tce_impact", "tce_prad", "tce_steff", "tce_sradius", "tce_eqt"]
 FIT_NAMES = {"tce_depth": "depth_tce"}  # "depth" is already the folded-view depth
@@ -65,18 +62,13 @@ def load_catalog():
     meta = pd.read_csv(META_PATH)
     ok = meta[meta["status"] == "ok"].copy()
     tce = pd.read_csv(TCE_PATH, comment="#", usecols=["kepid", "tce_plnt_num", *FIT_COLS])
-    ok = ok.merge(tce, on=["kepid", "tce_plnt_num"], how="left")
-    model = TwoViewCNN()
-    model.load_state_dict(torch.load(WEIGHTS_PATH, map_location="cpu", weights_only=True))
-    model.eval()
+    # Scores are out-of-fold: each TCE is scored by a model that never saw its star (see src/cv_eval.py).
+    oof = pd.read_csv(OOF_PATH).drop(columns="planet")
+    ok = ok.merge(tce, on=["kepid", "tce_plnt_num"], how="left").merge(oof, on=["kepid", "tce_plnt_num"], how="inner")
 
     rows = []
     for rec in ok.itertuples(index=False):
-        view = np.load(VIEW_DIR / f"{int(rec.kepid)}_{int(rec.tce_plnt_num)}.npz")
-        glob = torch.tensor(view["glob"], dtype=torch.float32).view(1, 1, -1)
-        loc = torch.tensor(view["loc"], dtype=torch.float32).view(1, 1, -1)
-        with torch.no_grad():
-            prob = float(torch.sigmoid(model(glob, loc)).item())
+        prob = float(rec.p_cnn)
         rows.append(
             {
                 "id": f"{int(rec.kepid)}_{int(rec.tce_plnt_num)}",
@@ -84,7 +76,8 @@ def load_catalog():
                 "tce_plnt_num": int(rec.tce_plnt_num),
                 "label": rec.av_training_set,
                 "planet": int(rec.planet),
-                "split": rec.split,
+                "fold": int(rec.fold),
+                "scores": {m: float(getattr(rec, f"p_{m}")) for m in MODELS},
                 "period": float(rec.tce_period),
                 "duration": float(rec.tce_duration),
                 "depth": float(rec.depth),
@@ -146,7 +139,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 def main():
     assert DASH_DIR.exists(), "dashboard/ is missing"
-    assert len(CATALOG) == 59, f"expected 59 cached TCEs, got {len(CATALOG)}"
+    assert CATALOG, "no TCEs with views and out-of-fold scores; run src/make_views.py and src/cv_eval.py"
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"TransitLens dashboard: http://{HOST}:{PORT}")
     httpd.serve_forever()
